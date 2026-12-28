@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.view.View
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import kotlin.math.hypot
 
@@ -72,7 +73,6 @@ class EdgeLightService : Service() {
 
     private fun initVisualizer() {
         try {
-            // sessionId = 0 nghĩa là bắt toàn bộ âm thanh đang phát trên điện thoại
             visualizer = Visualizer(0).apply {
                 captureSize = Visualizer.getCaptureSizeRange()[0]
                 setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
@@ -80,7 +80,6 @@ class EdgeLightService : Service() {
 
                     override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, rate: Int) {
                         if (fft == null || fft.size < 8) return
-                        // Lấy cường độ dải tần thấp (bass) ở các byte đầu
                         val real = fft[2].toDouble()
                         val imag = fft[3].toDouble()
                         val bass = hypot(real, imag).toFloat()
@@ -91,6 +90,7 @@ class EdgeLightService : Service() {
             }
         } catch (e: Exception) {
             e.printStackTrace()
+            Toast.makeText(this, "Lỗi Visualizer: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -112,7 +112,6 @@ class EdgeLightService : Service() {
         }
 
         fun updateBeat(rawBass: Float) {
-            // Chuẩn hóa cường độ bass mượt mà
             val target = (rawBass / 60f).coerceIn(0f, 1f)
             beatIntensity = beatIntensity * 0.65f + target * 0.35f
             postInvalidate()
@@ -120,17 +119,18 @@ class EdgeLightService : Service() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            if (beatIntensity < 0.05f) return
 
-            val strokeWidth = 10f + beatIntensity * 28f
+            // Luôn vẽ viền mờ (alpha 140) để test xem Overlay đã hoạt động chưa
+            val drawAlpha = if (beatIntensity < 0.08f) 140 else (beatIntensity * 255).toInt().coerceIn(140, 255)
+            val strokeWidth = 12f + beatIntensity * 28f
             paint.strokeWidth = strokeWidth
 
             val shader = LinearGradient(
                 0f, 0f, width.toFloat(), height.toFloat(),
                 intArrayOf(
-                    Color.argb((beatIntensity * 255).toInt(), 0, 240, 255),
-                    Color.argb((beatIntensity * 255).toInt(), 180, 0, 255),
-                    Color.argb((beatIntensity * 255).toInt(), 0, 255, 170)
+                    Color.argb(drawAlpha, 0, 240, 255),
+                    Color.argb(drawAlpha, 180, 0, 255),
+                    Color.argb(drawAlpha, 0, 255, 170)
                 ),
                 null,
                 Shader.TileMode.CLAMP
