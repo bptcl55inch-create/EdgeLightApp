@@ -55,7 +55,6 @@ class EdgeLightService : Service() {
         initVisualizer()
     }
 
-    // Tự động gọi mỗi khi bạn xoay màn hình (vào game, xem phim...)
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         updateScreenRotation()
@@ -80,7 +79,7 @@ class EdgeLightService : Service() {
         }
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("Đèn viền nhạc đang chạy")
-            .setContentText("Dọc: Viền màn hình | Ngang: Vòng camera")
+            .setContentText("Dọc: Viền mây trên cùng | Ngang: Vòng camera")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .build()
         startForeground(1, notification)
@@ -123,12 +122,14 @@ class EdgeLightService : Service() {
     class EdgeLightView(context: Context) : View(context) {
         private var beatIntensity = 0f
         private var currentRotation = Surface.ROTATION_0
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
         }
 
         // Tọa độ tương đối (pixel) của camera nốt ruồi trên Huawei Nova 5T khi cầm dọc
-        // Bạn có thể tăng/giảm nhẹ 2 số này nếu thấy vòng tròn chưa khít hẳn tâm camera
         private val camOffsetX = 95f
         private val camOffsetY = 95f
         private val baseCamRadius = 46f
@@ -147,63 +148,46 @@ class EdgeLightService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
 
-            val drawAlpha = if (beatIntensity < 0.08f) 140 else (beatIntensity * 255).toInt().coerceIn(140, 255)
             val isLandscape = currentRotation == Surface.ROTATION_90 || currentRotation == Surface.ROTATION_270
 
             if (isLandscape) {
-                // === CHẾ ĐỘ NGANG (VÀO GAME): THU GỌN VỀ BAO QUANH CAMERA ===
-                val strokeWidth = 8f + beatIntensity * 16f
-                paint.strokeWidth = strokeWidth
+                // === CHẾ ĐỘ NGANG (VÀO GAME): VÒNG TRẮNG MỎNG ÔM CAMERA ===
+                val drawAlpha = if (beatIntensity < 0.08f) 110 else (110 + beatIntensity * 145).toInt().coerceIn(0, 255)
+                val strokeWidth = 6f + beatIntensity * 14f
+                ringPaint.strokeWidth = strokeWidth
 
                 val cx: Float
                 val cy: Float
                 if (currentRotation == Surface.ROTATION_90) {
-                    // Xoay ngang sang trái -> camera nằm ở góc dưới trái
                     cx = camOffsetY
                     cy = height - camOffsetX
                 } else {
-                    // Xoay ngang sang phải -> camera nằm ở góc trên phải
                     cx = width - camOffsetY
                     cy = camOffsetX
                 }
 
-                val dynamicRadius = baseCamRadius + beatIntensity * 24f
-
-                val shader = SweepGradient(
-                    cx, cy,
-                    intArrayOf(
-                        Color.argb(drawAlpha, 0, 240, 255),
-                        Color.argb(drawAlpha, 180, 0, 255),
-                        Color.argb(drawAlpha, 0, 255, 170),
-                        Color.argb(drawAlpha, 0, 240, 255)
-                    ),
-                    null
-                )
-                paint.shader = shader
-                canvas.drawCircle(cx, cy, dynamicRadius, paint)
+                val dynamicRadius = baseCamRadius + beatIntensity * 20f
+                ringPaint.color = Color.argb(drawAlpha, 255, 255, 255)
+                canvas.drawCircle(cx, cy, dynamicRadius, ringPaint)
 
             } else {
-                // === CHẾ ĐỘ DỌC: CHẠY QUANH 4 VIỀN MÀN HÌNH ===
-                val strokeWidth = 12f + beatIntensity * 28f
-                paint.strokeWidth = strokeWidth
+                // === CHẾ ĐỘ DỌC: 1 VIỀN TRẮNG MỎNG NHƯ MÂY Ở CẠNH TRÊN CÙNG ===
+                val isIdle = beatIntensity < 0.08f
+                val alpha = if (isIdle) 120 else (120 + beatIntensity * 135).toInt().coerceIn(0, 255)
+                val cloudHeight = if (isIdle) 24f else 24f + beatIntensity * 48f
 
                 val shader = LinearGradient(
-                    0f, 0f, width.toFloat(), height.toFloat(),
+                    0f, 0f, 0f, cloudHeight,
                     intArrayOf(
-                        Color.argb(drawAlpha, 0, 240, 255),
-                        Color.argb(drawAlpha, 180, 0, 255),
-                        Color.argb(drawAlpha, 0, 255, 170)
+                        Color.argb(alpha, 255, 255, 255),
+                        Color.argb((alpha * 0.4f).toInt(), 255, 255, 255),
+                        Color.TRANSPARENT
                     ),
-                    null,
+                    floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP
                 )
-                paint.shader = shader
-
-                val half = strokeWidth / 2f
-                canvas.drawRoundRect(
-                    half, half, width - half, height - half,
-                    60f, 60f, paint
-                )
+                cloudPaint.shader = shader
+                canvas.drawRect(0f, 0f, width.toFloat(), cloudHeight, cloudPaint)
             }
         }
     }
