@@ -1,178 +1,30 @@
-package com.vi.edgelight
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.provider.Settings
-import android.view.Gravity
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
-class MainActivity : AppCompatActivity() {
+    <application
+        android:allowBackup="true"
+        android:label="Edge Light"
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
-    private lateinit var statusText: TextView
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(56, 72, 56, 72)
-            setBackgroundColor(Color.parseColor("#0B0F19"))
-        }
-
-        // Thẻ chính bo góc
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(48, 64, 48, 56)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#131B2E"))
-                cornerRadius = 48f
-                setStroke(2, Color.parseColor("#24324F"))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        val title = TextView(this).apply {
-            text = "Edge Light"
-            textSize = 28f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        }
-
-        val subtitle = TextView(this).apply {
-            text = "Dọc: Viền mây trên cùng • Ngang: Vòng camera"
-            textSize = 13f
-            setTextColor(Color.parseColor("#8FA3C7"))
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 36)
-        }
-
-        statusText = TextView(this).apply {
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(32, 20, 32, 20)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1B263B"))
-                cornerRadius = 24f
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = 48
-            }
-        }
-
-        val btnStart = Button(this).apply {
-            text = "BẬT ĐÈN VIỀN"
-            textSize = 15f
-            isAllCaps = false
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0B0F19"))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E2E8F0"))
-                cornerRadius = 32f
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                140
-            ).apply {
-                bottomMargin = 24
-            }
-            setOnClickListener { checkPermissionsAndStart() }
-        }
-
-        val btnStop = Button(this).apply {
-            text = "Tắt đèn viền"
-            textSize = 14f
-            isAllCaps = false
-            setTextColor(Color.parseColor("#CBD5E1"))
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                cornerRadius = 32f
-                setStroke(2, Color.parseColor("#334155"))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                128
-            )
-            setOnClickListener {
-                stopService(Intent(this@MainActivity, EdgeLightService::class.java))
-                Toast.makeText(this@MainActivity, "Đã tắt đèn viền", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        card.addView(title)
-        card.addView(subtitle)
-        card.addView(statusText)
-        card.addView(btnStart)
-        card.addView(btnStop)
-        root.addView(card)
-        setContentView(root)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        updatePermissionStatus()
-    }
-
-    private fun updatePermissionStatus() {
-        val overlayOk = Settings.canDrawOverlays(this)
-        val audioOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-
-        statusText.text = when {
-            overlayOk && audioOk -> "Trạng thái: Đã đủ quyền — sẵn sàng chạy"
-            !overlayOk && !audioOk -> "Cần cấp quyền: Hiển thị trên app khác & Micro"
-            !overlayOk -> "Thiếu quyền: Hiển thị trên ứng dụng khác"
-            else -> "Thiếu quyền: Micro (đọc sóng âm)"
-        }
-        statusText.setTextColor(
-            if (overlayOk && audioOk) Color.parseColor("#4ADE80")
-            else Color.parseColor("#FBBF24")
-        )
-    }
-
-    private fun checkPermissionsAndStart() {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Hãy bật quyền Hiển thị trên ứng dụng khác", Toast.LENGTH_LONG).show()
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            )
-            return
-        }
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 100)
-            return
-        }
-
-        val serviceIntent = Intent(this, EdgeLightService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
-            startService(serviceIntent)
-        }
-        Toast.makeText(this, "Đang chạy! Hãy mở nhạc để test", Toast.LENGTH_SHORT).show()
-    }
-}
+        <service
+            android:name=".EdgeLightService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+    </application>
+</manifest>
