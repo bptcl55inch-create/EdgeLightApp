@@ -6,10 +6,12 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.*
 import android.media.audiofx.Visualizer
 import android.os.Build
 import android.os.IBinder
+import android.view.Surface
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -49,7 +51,20 @@ class EdgeLightService : Service() {
         )
 
         windowManager.addView(overlayView, params)
+        updateScreenRotation()
         initVisualizer()
+    }
+
+    // Tự động gọi mỗi khi bạn xoay màn hình (vào game, xem phim...)
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateScreenRotation()
+    }
+
+    private fun updateScreenRotation() {
+        @Suppress("DEPRECATION")
+        val rotation = windowManager.defaultDisplay.rotation
+        overlayView.updateRotation(rotation)
     }
 
     private fun startForegroundNotification() {
@@ -65,7 +80,7 @@ class EdgeLightService : Service() {
         }
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("Đèn viền nhạc đang chạy")
-            .setContentText("Đang lắng nghe nhịp bass...")
+            .setContentText("Dọc: Viền màn hình | Ngang: Vòng camera")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .build()
         startForeground(1, notification)
@@ -107,8 +122,20 @@ class EdgeLightService : Service() {
 
     class EdgeLightView(context: Context) : View(context) {
         private var beatIntensity = 0f
+        private var currentRotation = Surface.ROTATION_0
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
+        }
+
+        // Tọa độ tương đối (pixel) của camera nốt ruồi trên Huawei Nova 5T khi cầm dọc
+        // Bạn có thể tăng/giảm nhẹ 2 số này nếu thấy vòng tròn chưa khít hẳn tâm camera
+        private val camOffsetX = 95f
+        private val camOffsetY = 95f
+        private val baseCamRadius = 46f
+
+        fun updateRotation(rotation: Int) {
+            currentRotation = rotation
+            postInvalidate()
         }
 
         fun updateBeat(rawBass: Float) {
@@ -120,28 +147,64 @@ class EdgeLightService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
 
-            // Luôn vẽ viền mờ (alpha 140) để test xem Overlay đã hoạt động chưa
             val drawAlpha = if (beatIntensity < 0.08f) 140 else (beatIntensity * 255).toInt().coerceIn(140, 255)
-            val strokeWidth = 12f + beatIntensity * 28f
-            paint.strokeWidth = strokeWidth
+            val isLandscape = currentRotation == Surface.ROTATION_90 || currentRotation == Surface.ROTATION_270
 
-            val shader = LinearGradient(
-                0f, 0f, width.toFloat(), height.toFloat(),
-                intArrayOf(
-                    Color.argb(drawAlpha, 0, 240, 255),
-                    Color.argb(drawAlpha, 180, 0, 255),
-                    Color.argb(drawAlpha, 0, 255, 170)
-                ),
-                null,
-                Shader.TileMode.CLAMP
-            )
-            paint.shader = shader
+            if (isLandscape) {
+                // === CHẾ ĐỘ NGANG (VÀO GAME): THU GỌN VỀ BAO QUANH CAMERA ===
+                val strokeWidth = 8f + beatIntensity * 16f
+                paint.strokeWidth = strokeWidth
 
-            val half = strokeWidth / 2f
-            canvas.drawRoundRect(
-                half, half, width - half, height - half,
-                60f, 60f, paint
-            )
+                val cx: Float
+                val cy: Float
+                if (currentRotation == Surface.ROTATION_90) {
+                    // Xoay ngang sang trái -> camera nằm ở góc dưới trái
+                    cx = camOffsetY
+                    cy = height - camOffsetX
+                } else {
+                    // Xoay ngang sang phải -> camera nằm ở góc trên phải
+                    cx = width - camOffsetY
+                    cy = camOffsetX
+                }
+
+                val dynamicRadius = baseCamRadius + beatIntensity * 24f
+
+                val shader = SweepGradient(
+                    cx, cy,
+                    intArrayOf(
+                        Color.argb(drawAlpha, 0, 240, 255),
+                        Color.argb(drawAlpha, 180, 0, 255),
+                        Color.argb(drawAlpha, 0, 255, 170),
+                        Color.argb(drawAlpha, 0, 240, 255)
+                    ),
+                    null
+                )
+                paint.shader = shader
+                canvas.drawCircle(cx, cy, dynamicRadius, paint)
+
+            } else {
+                // === CHẾ ĐỘ DỌC: CHẠY QUANH 4 VIỀN MÀN HÌNH ===
+                val strokeWidth = 12f + beatIntensity * 28f
+                paint.strokeWidth = strokeWidth
+
+                val shader = LinearGradient(
+                    0f, 0f, width.toFloat(), height.toFloat(),
+                    intArrayOf(
+                        Color.argb(drawAlpha, 0, 240, 255),
+                        Color.argb(drawAlpha, 180, 0, 255),
+                        Color.argb(drawAlpha, 0, 255, 170)
+                    ),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+                paint.shader = shader
+
+                val half = strokeWidth / 2f
+                canvas.drawRoundRect(
+                    half, half, width - half, height - half,
+                    60f, 60f, paint
+                )
+            }
         }
     }
 }
